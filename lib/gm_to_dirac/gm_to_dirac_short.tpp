@@ -3,108 +3,68 @@
 
 // #define USE_CACHE_MANAGER
 
+/**
+ * @brief log P(b), P(b) = prod_k (2b^2 / (sigma_k^2 + 2b^2))^(1/2)
+ *
+ */
+inline double gm_to_dirac_short_log_prefactor(
+    const GMToDiracBaseOptimizationParams* params, double twoBSqrd) {
+  double logP = 0.00;
+  for (size_t g = 0; g < params->groupVariance.size(); ++g)
+    logP -= params->groupHalfSize[g] *
+            std::log1p(params->groupVariance[g] / twoBSqrd);
+  return logP;
+}
+
 template <typename T>
 double gm_to_dirac_short<T>::calculateP2(double b, void* params) {
   GMToDiracConstWeightOptimizationParams* optiParams =
       static_cast<GMToDiracConstWeightOptimizationParams*>(params);
-  const size_t N = optiParams->N;
   const size_t L = optiParams->L;
+  const size_t G = optiParams->groupVariance.size();
   const gsl_vector* wX = optiParams->wX;
-  const gsl_vector* covDiagSqrd = optiParams->covDiagSqrd;
+  const double* groupVariance = optiParams->groupVariance.data();
+  const double* groupSqrdNorm = optiParams->groupSqrdNorm.data();
 
-  GMToDiracIntegrationParams* integrationParams = optiParams->integrationParams;
-  const gsl_vector* x = integrationParams->x;
-#ifdef USE_CACHE_MANAGER
-  floatingBucketCacheManager* cacheManagerPrefactor =
-      integrationParams->cacheManagerPrefactor;
-  floatingBucketCacheManagerIntKey* cacheManagerInnerSum =
-      integrationParams->cacheManagerInnerSum;
-#endif
-
+  if (!(b > 0.00)) return 0.00;  // P(0) = 0
   const double twoBSqrd = 2.00 * b * b;
-
-  double prefactor;
-#ifdef USE_CACHE_MANAGER
-  if (!cacheManagerPrefactor || !cacheManagerPrefactor->get(b, &prefactor)) {
-#endif
-    prefactor = b;
-    for (size_t k = 0; k < N; k++) {
-      prefactor *= std::sqrt(twoBSqrd / (covDiagSqrd->data[k] + twoBSqrd));
-    }
-#ifdef USE_CACHE_MANAGER
-    if (cacheManagerPrefactor) cacheManagerPrefactor->set(b, prefactor);
-  }
-#endif
+  const double prefactor =
+      b * std::exp(gm_to_dirac_short_log_prefactor(optiParams, twoBSqrd));
 
   double sum = 0.00;
   for (size_t i = 0; i < L; i++) {
-    const double wXi = wX->data[i];
     double innerSum = 0.00;
-    for (size_t k = 0; k < N; k++) {
-      const double xikSqrd = x->data[i * N + k] * x->data[i * N + k];
-      innerSum += xikSqrd / (covDiagSqrd->data[k] + twoBSqrd);
-    }
-    const double expm1Valuei = wXi * std::expm1(-0.5 * innerSum);
-#ifdef USE_CACHE_MANAGER
-    if (cacheManagerInnerSum)
-      cacheManagerInnerSum->set(b, i, expm1Valuei + wXi);
-#endif
-    sum += expm1Valuei;
+    for (size_t g = 0; g < G; g++)
+      innerSum += groupSqrdNorm[i * G + g] / (groupVariance[g] + twoBSqrd);
+    sum += wX->data[i] * std::expm1(-0.5 * innerSum);
   }
 
-  const double ret = prefactor * sum;
-  return ret;
+  return prefactor * sum;
 }
 
 template <typename T>
 double gm_to_dirac_short<T>::calculateGradP2(double b, void* params) {
   GMToDiracConstWeightOptimizationParams* optiParams =
       static_cast<GMToDiracConstWeightOptimizationParams*>(params);
-  const size_t N = optiParams->N;
-  const gsl_vector* covDiagSqrd = optiParams->covDiagSqrd;
+  const size_t G = optiParams->groupVariance.size();
+  const double* groupVariance = optiParams->groupVariance.data();
 
   GMToDiracIntegrationParams* integrationParams = optiParams->integrationParams;
   int tid = omp_get_thread_num();
   const size_t xi = integrationParams->xi[tid];
   const size_t eta = integrationParams->eta[tid];
-  const gsl_vector* x = integrationParams->x;
-#ifdef USE_CACHE_MANAGER
-  floatingBucketCacheManager* cacheManagerPrefactor =
-      integrationParams->cacheManagerPrefactor;
-  floatingBucketCacheManagerIntKey* cacheManagerInnerSum =
-      integrationParams->cacheManagerInnerSum;
-#endif
+  const double* groupSqrdNorm = optiParams->groupSqrdNorm.data() + xi * G;
 
+  if (!(b > 0.00)) return 0.00;  // P(0) = 0
   const double twoBSqrd = 2.00 * b * b;
 
-  double prefactor;
-#ifdef USE_CACHE_MANAGER
-  if (!cacheManagerPrefactor || !cacheManagerPrefactor->get(b, &prefactor)) {
-#endif
-    prefactor = 2*b / (covDiagSqrd->data[eta] + twoBSqrd);
-    for (size_t k = 0; k < N; k++) {
-      prefactor *= std::sqrt(twoBSqrd / (covDiagSqrd->data[k] + twoBSqrd));
-    }
-#ifdef USE_CACHE_MANAGER
-  }
-#endif
+  double innerSum = 0.00;
+  for (size_t g = 0; g < G; g++)
+    innerSum += groupSqrdNorm[g] / (groupVariance[g] + twoBSqrd);
 
-  double expValuei = 0.00;
-#ifdef USE_CACHE_MANAGER
-  if (!cacheManagerInnerSum || !cacheManagerInnerSum->get(b, xi, &expValuei)) {
-#endif
-    double innerSum = 0.00;
-    for (size_t k = 0; k < N; k++) {
-      const double xikSqrd = x->data[xi * N + k] * x->data[xi * N + k];
-      innerSum += xikSqrd / (covDiagSqrd->data[k] + twoBSqrd);
-    }
-    expValuei = std::exp(-0.5 * innerSum);
-#ifdef USE_CACHE_MANAGER
-  }
-#endif
-
-  const double ret = prefactor * expValuei;
-  return ret;
+  return 2.00 * b / (optiParams->covDiagSqrd->data[eta] + twoBSqrd) *
+         std::exp(gm_to_dirac_short_log_prefactor(optiParams, twoBSqrd) -
+                  0.5 * innerSum);
 }
 
 template <typename T>
@@ -117,6 +77,7 @@ void gm_to_dirac_short<T>::calculateD2(
   const GslQuadratureAdaptiveGaussKronrod* integrationUtils =
       params->gaussKronrod;
   params->integrationParams->reset(x);
+  params->updateGroupSqrdNorms(x);
 
   double result = 0.00;
   double abserr = 0.00;

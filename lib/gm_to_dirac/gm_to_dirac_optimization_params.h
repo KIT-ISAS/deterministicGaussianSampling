@@ -80,6 +80,9 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
         cB(cB),
         scaledD1(calculateScaledD1(bMax, covDiag, N)),
         varianceGroups(groupEqualVariances(covDiagSqrd)),
+        groupVariance(varianceOfGroups(varianceGroups, covDiagSqrd)),
+        groupHalfSize(halfSizeOfGroups(varianceGroups)),
+        groupSqrdNorm(L * varianceGroups.size(), 0.00),
         gaussKronrod(new GslQuadratureAdaptiveGaussKronrod()) {
     assert(covDiag != nullptr);
     assert(covDiag->size == N);
@@ -88,6 +91,23 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
         new SquaredEuclideanDistance_LL_vectorized(L, N);
     vecN = gsl_vector_alloc(N);
     integrationParams = new GMToDiracIntegrationParams(L, 200);
+  }
+
+  /**
+   * @brief refresh groupSqrdNorm for new sample locations
+   *
+   * @param x sample locations, L * N
+   */
+  inline void updateGroupSqrdNorms(const gsl_vector* x) {
+    const size_t G = varianceGroups.size();
+    for (size_t i = 0; i < L; ++i) {
+      for (size_t g = 0; g < G; ++g) {
+        double sum = 0.00;
+        for (size_t k : varianceGroups[g])
+          sum += x->data[i * N + k] * x->data[i * N + k];
+        groupSqrdNorm[i * G + g] = sum;
+      }
+    }
   }
 
   /**
@@ -106,6 +126,9 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
   const double cB;
   const double scaledD1;
   const std::vector<std::vector<size_t>> varianceGroups;
+  const std::vector<double> groupVariance;
+  const std::vector<double> groupHalfSize;
+  std::vector<double> groupSqrdNorm;
   const GslQuadratureAdaptiveGaussKronrod* gaussKronrod;
   SquaredEuclideanDistanceUtilsLL* squaredEuclideanDistanceUtilLL;
   gsl_vector* vecN;
@@ -131,6 +154,21 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
       groups[g].push_back(k);
     }
     return groups;
+  }
+  static std::vector<double> varianceOfGroups(
+      const std::vector<std::vector<size_t>>& groups,
+      const gsl_vector* covDiagSqrd) {
+    std::vector<double> variance;
+    for (const std::vector<size_t>& group : groups)
+      variance.push_back(covDiagSqrd->data[group.front()]);
+    return variance;
+  }
+  static std::vector<double> halfSizeOfGroups(
+      const std::vector<std::vector<size_t>>& groups) {
+    std::vector<double> halfSize;
+    for (const std::vector<size_t>& group : groups)
+      halfSize.push_back(0.50 * static_cast<double>(group.size()));
+    return halfSize;
   }
   struct P1IntegrationParams {
     const size_t N;
