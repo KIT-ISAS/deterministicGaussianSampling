@@ -53,6 +53,8 @@ inline void gm_to_dirac_even_closed_form<T>::calculateD2(
 
   if (grad) {
     for (size_t q = 0; q < L; ++q) {
+      if (params->cSqrdNorm[q] <= 0.00) continue;  // s_q = 0: no contribution
+
       const double factor =
           std::ldexp(wX->data[q] * lcd_delta_bkk1(k, bMax, params->cSqrdNorm[q]),
                      static_cast<int>(k) + 1);

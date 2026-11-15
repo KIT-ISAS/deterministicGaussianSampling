@@ -30,11 +30,8 @@
  * @note PRECONDITION: the target must be the STANDARD normal N(0, I) and
  * N = 2k must be EVEN.
  *
- * @warning c == 0 IS A DOMAIN ERROR, not merely inaccurate: it reaches lcd_ei(0),
- * whose GSL_EDOM result GSL's default error handler turns into an
- * abort long before lcd_ei() can map it to 0.0. Every entry point here
- * asserts c > 0, and gm_to_dirac_even_binf refuses a sample set that projects
- * any component onto the origin.
+ * @warning The closed forms for phi_k(c) and phi_k'(c) assert c > 0;
+ * lcd_binf_phi_zero() gives the limit phi_k(0).
  */
 
 /// Euler-Mascheroni constant
@@ -280,6 +277,26 @@ inline double lcd_binf_phi_deriv(size_t k, double c) {
          (c + 2.00 * static_cast<double>(k)) / (8.00 * c) +
          lcd_binf_s_deriv(k, c) -
          std::ldexp(lcd_binf_bkk_zero_deriv(k, c), static_cast<int>(k));
+}
+
+/**
+ * @brief phi_k(0), the limit of lcd_binf_phi() at c -> 0
+ *
+ * phi_k(0) = (k * (H_k - 1 - gamma - ln 2) - 1) / 4,   H_k = sum_{i=1..k} 1/i
+ *
+ * @param k half the dimension, N = 2k; must be >= 1
+ * @return phi_k(0)
+ */
+inline double lcd_binf_phi_zero(size_t k) {
+  assert(k >= 1);
+
+  double h = 0.00;  // H_k
+  for (size_t i = 1; i <= k; ++i) h += 1.00 / static_cast<double>(i);
+
+  const double kDouble = static_cast<double>(k);
+  return 0.25 * (kDouble * (h - 1.00 - lcdBinfEulerGamma -
+                            std::log(2.00)) -
+                 1.00);
 }
 
 /**

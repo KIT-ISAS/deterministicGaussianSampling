@@ -48,14 +48,19 @@ inline void gm_to_dirac_even_binf<T>::calculateAttraction(
 
   if (f) {
     double sum = 0.00;
-    for (size_t i = 0; i < L; ++i)
-      sum += wX->data[i] * lcd_binf_phi(k, params->cSqrdNorm[i]);
+    for (size_t i = 0; i < L; ++i) {
+      const double c = params->cSqrdNorm[i];
+      sum += wX->data[i] *
+             (c <= 0.00 ? lcd_binf_phi_zero(k) : lcd_binf_phi(k, c));
+    }
 
     *f += params->constant - 2.00 * sum;
   }
 
   if (grad) {
     for (size_t q = 0; q < L; ++q) {
+      if (params->cSqrdNorm[q] <= 0.00) continue;  // s_q = 0: no contribution
+
       const double factor =
           -4.00 * wX->data[q] * lcd_binf_phi_deriv(k, params->cSqrdNorm[q]);
       for (size_t d = 0; d < N; ++d)
