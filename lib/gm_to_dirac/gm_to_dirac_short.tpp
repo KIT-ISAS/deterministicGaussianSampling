@@ -1,6 +1,9 @@
 #ifndef GM_TO_DIRAC_SHORT_TPP
 #define GM_TO_DIRAC_SHORT_TPP
 
+#include <gsl/gsl_errno.h>
+#include <gsl/gsl_sf_expint.h>
+
 // #define USE_CACHE_MANAGER
 
 /**
@@ -14,6 +17,17 @@ inline double gm_to_dirac_short_log_prefactor(
     logP -= params->groupHalfSize[g] *
             std::log1p(params->groupVariance[g] / twoBSqrd);
   return logP;
+}
+
+/**
+ * @brief Ei(x) for x < 0; 0 for x < -700, where GSL would underflow
+ *
+ */
+inline double gm_to_dirac_short_ei(double x) {
+  if (!(x < 0.00) || x < -700.00) return 0.00;
+  gsl_sf_result result;
+  if (gsl_sf_expint_Ei_e(x, &result) != GSL_SUCCESS) return 0.00;
+  return result.val;
 }
 
 template <typename T>
@@ -116,12 +130,11 @@ inline void gm_to_dirac_short<T>::calculateD3(
   const size_t N = params->N;
   const size_t L = params->L;
   const gsl_vector* wX = params->wX;
-  const size_t bMax = params->bMax;
+  const double bMax = static_cast<double>(params->bMax);
+  const double fourBMaxSqrd = 4.00 * bMax * bMax;
   gsl_vector* localDist = params->vecN;
   const double cB = params->cB;
   (void)cB;
-
-  const double logApprox = 0.5772156649015 - 1.00 - 2.00 * std::log(2.00);
 
   const int numThreads = omp_get_max_threads();
   std::vector<double> d3((size_t)numThreads, 0.00);
@@ -142,17 +155,14 @@ inline void gm_to_dirac_short<T>::calculateD3(
       if (localDistSq <= 0.0) {
         continue;  // coincident points: constant-only contribution
       }
-      const double logLocalDistSq = std::log(localDistSq);
+      const double z = -localDistSq / fourBMaxSqrd;
+      const double ei = gm_to_dirac_short_ei(z);
       if (f) {
-        d3[(size_t)tid] += 0.125 * wXiwXj *
-                           ((logApprox - 2.00 * std::log(bMax)) * localDistSq +
-                            (localDistSq * logLocalDistSq));
+        d3[(size_t)tid] += wXiwXj * (0.50 * bMax * bMax * std::expm1(z) +
+                                     0.125 * localDistSq * ei);
       }
       if (grad) {
-        const double constFactor =
-            0.5 * wXiwXj *
-            (0.5772156649015 - 2.00 * std::log(2.00 * (double)(bMax)) +
-             logLocalDistSq);
+        const double constFactor = 0.50 * wXiwXj * ei;
         for (size_t k = 0; k < N; ++k) {
           grad->data[i * N + k] += constFactor * localDist->data[k];
         }
