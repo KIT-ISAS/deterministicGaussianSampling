@@ -211,8 +211,7 @@ inline double gm_to_dirac_short<T>::constantOffset(
   for (size_t i = 0; i < params->L; ++i)
     w += params->wX->data[i];
 
-  return -2.00 * w * params->twoPiNHalf * params->D1 +
-         0.5 * bMax * bMax * w * w;
+  return -2.00 * w * params->scaledD1 + 0.5 * bMax * bMax * w * w;
 }
 
 template <typename T>

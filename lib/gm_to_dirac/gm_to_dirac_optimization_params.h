@@ -77,9 +77,7 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
         covDiagSqrd(createCovDiagSqrd(covDiag)),
         bMax(bMax),
         cB(cB),
-        // twoPiNHalf(std::pow(2.00 * M_PI, static_cast<double>(N) / 2.00)),
-        twoPiNHalf(std::pow(2.00, static_cast<double>(N) / 2.00)),
-        D1(calculateD1(bMax, covDiag, N)),
+        scaledD1(calculateScaledD1(bMax, covDiag, N)),
         gaussKronrod(new GslQuadratureAdaptiveGaussKronrod()) {
     assert(covDiag != nullptr);
     assert(covDiag->size == N);
@@ -104,8 +102,7 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
   const gsl_vector* covDiagSqrd;
   const size_t bMax;
   const double cB;
-  const double twoPiNHalf;
-  const double D1;
+  const double scaledD1;
   const GslQuadratureAdaptiveGaussKronrod* gaussKronrod;
   SquaredEuclideanDistanceUtilsLL* squaredEuclideanDistanceUtilLL;
   gsl_vector* vecN;
@@ -134,14 +131,34 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
     }
     return sum;
   }
+  static double calculateScaledP1(double b, void* params) {
+    P1IntegrationParams* p1Params = static_cast<P1IntegrationParams*>(params);
+    const size_t N = p1Params->N;
+    const gsl_vector* covDiag = p1Params->covDiag;
+    const double twoBSqrd = 2.00 * b * b;
+    double sum = b;
+    for (size_t k = 0; k < N; k++) {
+      sum *= std::sqrt(twoBSqrd /
+                       (covDiag->data[k] * covDiag->data[k] + twoBSqrd));
+    }
+    return sum;
+  }
   static double calculateD1(size_t bMax, const gsl_vector* covDiag, size_t N) {
+    return integrateP1(calculateP1, bMax, covDiag, N);
+  }
+  static double calculateScaledD1(size_t bMax, const gsl_vector* covDiag,
+                                  size_t N) {
+    return integrateP1(calculateScaledP1, bMax, covDiag, N);
+  }
+  static double integrateP1(double (*p1)(double, void*), size_t bMax,
+                            const gsl_vector* covDiag, size_t N) {
     gsl_integration_workspace* workspace =
         gsl_integration_workspace_alloc((size_t)1000);
     double result = 0.00;
     double abserr = 0.00;
     P1IntegrationParams p1Params = P1IntegrationParams{N, covDiag};
     gsl_function F;
-    F.function = calculateP1;
+    F.function = p1;
     F.params = &p1Params;
     int status =
         gsl_integration_qag(&F, 0.00, (double)bMax, 0.00, 1e-10, 1000,
