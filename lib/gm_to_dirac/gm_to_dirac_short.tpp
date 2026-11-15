@@ -128,19 +128,21 @@ void gm_to_dirac_short<T>::calculateD2(
   }
 
   if (grad) {
+    // the integrand depends on k only through covDiagSqrd[k]
 #pragma omp parallel for
     for (size_t i = 0; i < L; i++) {
-      for (size_t k = 0; k < N; k++) {
+      for (const std::vector<size_t>& group : params->varianceGroups) {
         double localResult = 0.00;
         double localAbserr = 0.00;
         int tid = omp_get_thread_num();
         params->integrationParams->xi[tid] = i;
-        params->integrationParams->eta[tid] = k;
+        params->integrationParams->eta[tid] = group.front();
         integrationUtils->integrate(calculateGradP2, params, 0,
                                     (double)(params->bMax), &localResult,
                                     &localAbserr);
-        grad->data[i * N + k] +=
-            wX->data[i] * x->data[i * N + k] * localResult;
+        for (size_t k : group)
+          grad->data[i * N + k] +=
+              wX->data[i] * x->data[i * N + k] * localResult;
       }
     }
   }

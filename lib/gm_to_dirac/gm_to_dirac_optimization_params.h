@@ -6,6 +6,7 @@
 #include <gsl/gsl_vector.h>
 
 #include <cassert>
+#include <vector>
 
 #include "floating_bucket_cache.h"
 #include "gsl_minimizer.h"
@@ -78,6 +79,7 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
         bMax(bMax),
         cB(cB),
         scaledD1(calculateScaledD1(bMax, covDiag, N)),
+        varianceGroups(groupEqualVariances(covDiagSqrd)),
         gaussKronrod(new GslQuadratureAdaptiveGaussKronrod()) {
     assert(covDiag != nullptr);
     assert(covDiag->size == N);
@@ -103,6 +105,7 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
   const size_t bMax;
   const double cB;
   const double scaledD1;
+  const std::vector<std::vector<size_t>> varianceGroups;
   const GslQuadratureAdaptiveGaussKronrod* gaussKronrod;
   SquaredEuclideanDistanceUtilsLL* squaredEuclideanDistanceUtilLL;
   gsl_vector* vecN;
@@ -115,6 +118,19 @@ struct GMToDiracBaseOptimizationParams : public GslMinimizerOptimizationParams {
       covDiagSqrd->data[i] = covDiag->data[i] * covDiag->data[i];
     }
     return covDiagSqrd;
+  }
+  static std::vector<std::vector<size_t>> groupEqualVariances(
+      const gsl_vector* covDiagSqrd) {
+    std::vector<std::vector<size_t>> groups;
+    for (size_t k = 0; k < covDiagSqrd->size; ++k) {
+      size_t g = 0;
+      while (g < groups.size() &&
+             !(covDiagSqrd->data[groups[g].front()] == covDiagSqrd->data[k]))
+        ++g;
+      if (g == groups.size()) groups.emplace_back();
+      groups[g].push_back(k);
+    }
+    return groups;
   }
   struct P1IntegrationParams {
     const size_t N;
