@@ -33,11 +33,8 @@
  * The same projection runs inside the standalone distance and derivative entry points, which therefore report
  * the value for the MEAN-CORRECTED input rather than for the raw input.
  *
- * @note DEGENERATE SAMPLE SETS. phi_k is undefined at c = 0 and evaluating it there reaches lcd_ei(0),
- * which GSL's default error handler turns into a process abort. Any input whose projection puts a sample
- * exactly on the origin is therefore refused the same way odd N is: approximate() returns false before
- * the minimizer starts and the void entry points write NaN.
- * That covers L == 1, whose only zero-mean sample set is the single point 0 and inputs such as L identical locations.
+ * @note SAMPLES ON THE ORIGIN. A sample whose projection lies exactly on the origin takes the limit
+ * lcd_binf_phi_zero(); approximate() still refuses such a start and returns false before the minimizer starts.
  *
  * @tparam T float or double; computation is always performed in double and cast at the interface boundary
  */

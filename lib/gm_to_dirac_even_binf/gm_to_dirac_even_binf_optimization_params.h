@@ -98,10 +98,7 @@ struct GMToDiracEvenBinfOptimizationParams
   }
 
   /**
-   * @brief true if any projected sample sits exactly on the origin
-   *
-   * c_i == 0 is outside the domain of lcd_binf_phi(): it reaches lcd_ei(0),
-   * which aborts through GSL's default error handler.
+   * @brief true if any projected squared norm is not a number
    *
    * Reads the cache, so update() must have run.
    *
@@ -109,7 +106,7 @@ struct GMToDiracEvenBinfOptimizationParams
    */
   inline bool hasDegenerateSample() const {
     for (size_t i = 0; i < L; ++i)
-      if (!(cSqrdNorm[i] > 0.00)) return true;
+      if (!(cSqrdNorm[i] >= 0.00)) return true;
     return false;
   }
 

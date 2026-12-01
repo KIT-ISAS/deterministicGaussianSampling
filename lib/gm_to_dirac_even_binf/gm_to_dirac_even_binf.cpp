@@ -24,9 +24,8 @@ namespace {
  * With chainRuleToT set, the assembled gradient is finally mapped back to the
  * minimizer's variable t; without it, grad_s is returned as is.
  *
- * A sample projected exactly onto the origin is outside the closed form's
- * domain (see GMToDiracEvenBinfOptimizationParams::hasDegenerateSample); it
- * yields NaN here rather than the abort lcd_ei(0) would trigger.
+ * A sample projected exactly onto the origin takes the limit phi_k(0); an
+ * input whose squared norms are not numbers yields NaN here.
  *
  * @param t optimizer variable (or, for the public entry points, the sample locations), L * N
  * @param params optimization parameters
@@ -249,6 +248,8 @@ bool gm_to_dirac_even_binf<double>::approximate(
   // the zero-mean manifold
   params.update(x);
   if (params.hasDegenerateSample()) return false;
+  for (size_t i = 0; i < L; ++i)
+    if (params.cSqrdNorm[i] <= 0.00) return false;
 
   gsl_minimizer gslMinimizer(
       options.maxIterations, options.xtolAbs, options.xtolRel, options.ftolAbs,
